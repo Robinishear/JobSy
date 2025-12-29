@@ -15,7 +15,7 @@ export default function Overview() {
       {/* Header Section */}
       <div className="flex justify-between items-center">
         <h1 className="text-4xl font-black text-white">
-          Hello, <span className="text-purple-500">Khaled Saifulla</span>
+          Hello, <span className="text-purple-500"> Khairul Islam </span>
         </h1>
         <div className="h-12 w-12 rounded-full border-2 border-purple-500 overflow-hidden shadow-[0_0_15px_rgba(168,85,247,0.4)]">
           <img src="https://source.unsplash.com/random/800x600" alt="Profile" className="w-full h-full object-cover" />
