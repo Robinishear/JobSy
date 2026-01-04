@@ -1,6 +1,7 @@
 <!-- number 1` -->
-.table name,  passenger 
-SQL code 
+
+🥰.table name,  passenger 
+SQL code 🥰
 
 CREATE TABLE IF NOT EXISTS passenger (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -39,8 +40,12 @@ CREATE POLICY "Public Delete" ON storage.objects FOR DELETE USING (bucket_id = '
 
 
 <!-- 2 number --> 
+
+🥰
 table name,  passengers
 SQL code 
+🥰
+
 
 CREATE TABLE IF NOT EXISTS passengers (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -82,8 +87,12 @@ CREATE POLICY "Public Delete" ON storage.objects FOR DELETE USING (bucket_id = '
 
 
 <!-- 3 number  -->
+
+🥰
  table name, websites 
  SQL code
+🥰
+
 
  create table websites (
   id uuid default gen_random_uuid() primary key,
@@ -99,8 +108,12 @@ CREATE POLICY "Public Delete" ON storage.objects FOR DELETE USING (bucket_id = '
 
 
 <!-- 4 number -->
+
+🥰
 table name,  transactions 
  SQL code 
+🥰
+
 
  create table transactions (
   id uuid default gen_random_uuid() primary key,
