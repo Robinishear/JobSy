@@ -1,42 +1,19 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
+import { supabase } from "@/lib/supabase";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { User, Phone, FileText, MapPin, Calendar, Share2, Upload, CheckCircle2, AlertCircle } from "lucide-react";
+import { User, Phone, FileText, MapPin, Calendar, Share2, Upload, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
+// ফর্ম ভ্যালিডেশন স্কিমা
 const formSchema = z.object({
   fullName: z.string().min(2, "Name is required"),
   phone: z.string().min(11, "Valid phone required"),
@@ -45,42 +22,124 @@ const formSchema = z.object({
   dob: z.string().min(1, "DOB required"),
   homeTown: z.string().min(1, "Town required"),
   reference: z.string().optional(),
-  image: z.any().optional(),
-  passportFile: z.any().optional(),
-  nidFile: z.any().optional(),
-  othersFile: z.any().optional(),
 });
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSuccess: () => void;
+  editData?: any; // এডিট করার সময় এই প্রপস ডাটা পাঠাবে
 }
 
-const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
+const AddJobModal = ({ isOpen, onClose, onSuccess, editData }: ModalProps) => {
   const [showCancelAlert, setShowCancelAlert] = useState(false);
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // ফাইল স্টেট
+  const [selectedFiles, setSelectedFiles] = useState<{ [key: string]: File | null }>({
+    image: null,
+    passport: null,
+    nid: null,
+    others: null,
+  });
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      fullName: "", phone: "", passport: "", nid: "", dob: "", homeTown: "", reference: "",
+      fullName: "", phone: "", passport: "", nid: "", dob: "", homeTown: "", reference: ""
     },
   });
 
-  const fileInputRefs = {
-    image: useRef<HTMLInputElement>(null),
-    passport: useRef<HTMLInputElement>(null),
-    nid: useRef<HTMLInputElement>(null),
-    others: useRef<HTMLInputElement>(null),
+  // ডাটা এডিট মোডে থাকলে ইনপুট ফিল্ডে ডাটা সেট করা
+  useEffect(() => {
+    if (editData && isOpen) {
+      form.reset({
+        fullName: editData.full_name || "",
+        phone: editData.phone || "",
+        passport: editData.passport || "",
+        nid: editData.nid || "",
+        dob: editData.dob || "",
+        homeTown: editData.home_town || "",
+        reference: editData.reference || "",
+      });
+    } else if (!editData && isOpen) {
+      form.reset({
+        fullName: "", phone: "", passport: "", nid: "", dob: "", homeTown: "", reference: ""
+      });
+    }
+  }, [editData, isOpen, form]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: string) => {
+    if (e.target.files && e.target.files[0]) {
+      setSelectedFiles((prev) => ({ ...prev, [type]: e.target.files![0] }));
+    }
   };
 
-  const onSubmit = (values: z.infer<typeof formSchema>) => {
-    console.log("Submitted Data:", values);
-    setShowSuccessAlert(true); 
+  const uploadToStorage = async (file: File, folder: string) => {
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${Math.random()}.${fileExt}`;
+    const filePath = `${folder}/${fileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(filePath, file);
+
+    if (uploadError) throw uploadError;
+
+    const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    return data.publicUrl;
+  };
+
+  const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    setIsSubmitting(true);
+    try {
+      const imageUrl = selectedFiles.image ? await uploadToStorage(selectedFiles.image, 'images') : (editData?.image_url || null);
+      const passportFileUrl = selectedFiles.passport ? await uploadToStorage(selectedFiles.passport, 'docs') : (editData?.passport_url || null);
+      const nidFileUrl = selectedFiles.nid ? await uploadToStorage(selectedFiles.nid, 'docs') : (editData?.nid_url || null);
+      const othersFileUrl = selectedFiles.others ? await uploadToStorage(selectedFiles.others, 'docs') : (editData?.others_url || null);
+
+      const payload = {
+        full_name: values.fullName,
+        phone: values.phone,
+        passport: values.passport,
+        nid: values.nid,
+        dob: values.dob,
+        home_town: values.homeTown,
+        reference: values.reference,
+        image_url: imageUrl,
+        passport_url: passportFileUrl,
+        nid_url: nidFileUrl,
+        others_url: othersFileUrl,
+      };
+
+      if (editData?.id) {
+        // আপডেট (UPDATE)
+        const { error } = await supabase
+          .from('passenger')
+          .update(payload)
+          .eq('id', editData.id);
+        if (error) throw error;
+      } else {
+        // নতুন যোগ (INSERT)
+        const { error } = await supabase
+          .from('passenger')
+          .insert([payload]);
+        if (error) throw error;
+      }
+
+      setShowSuccessAlert(true);
+      onSuccess();
+    } catch (error: any) {
+      alert("Error: " + error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const closeEverything = () => {
     form.reset();
+    setSelectedFiles({ image: null, passport: null, nid: null, others: null });
     setShowCancelAlert(false);
     setShowSuccessAlert(false);
     onClose();
@@ -88,49 +147,47 @@ const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
 
   return (
     <>
-      <Dialog open={isOpen} onOpenChange={(open) => !open && setShowCancelAlert(true)}>
+      <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && setShowCancelAlert(true)}>
         <DialogContent className="sm:max-w-[650px] bg-[#161922] border-gray-800 text-white rounded-[24px] max-h-[90vh] overflow-y-auto custom-scrollbar">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold flex items-center gap-2">
-              <PlusCircle className="text-purple-500" /> Add New Candidate
+              <span className="text-purple-500 font-bold text-2xl">{editData ? "✎" : "⊕"}</span>
+              {editData ? "Edit Candidate Details" : "Add New Candidate"}
             </DialogTitle>
           </DialogHeader>
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* 1. Full Name */}
                 <FormField control={form.control} name="fullName" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] text-gray-400">FULL NAME</FormLabel>
+                    <FormLabel className="text-[10px] text-gray-400 uppercase">Full Name</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl" placeholder="Ex: Rahim Ali" />
                         <User className="absolute left-3 top-3 text-gray-500" size={16} />
                       </div>
                     </FormControl>
-                    <FormMessage className="text-[10px]" />
+                    <FormMessage />
                   </FormItem>
                 )} />
 
-                {/* 2. Phone Number */}
                 <FormField control={form.control} name="phone" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] text-gray-400">PHONE NUMBER</FormLabel>
+                    <FormLabel className="text-[10px] text-gray-400 uppercase">Phone Number</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl" placeholder="017xxxxxxxx" />
                         <Phone className="absolute left-3 top-3 text-gray-500" size={16} />
                       </div>
                     </FormControl>
-                    <FormMessage className="text-[10px]" />
+                    <FormMessage />
                   </FormItem>
                 )} />
 
-                {/* 3. Passport Number */}
                 <FormField control={form.control} name="passport" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] text-gray-400">PASSPORT NUMBER</FormLabel>
+                    <FormLabel className="text-[10px] text-gray-400 uppercase">Passport Number</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl" placeholder="A1234567" />
@@ -140,24 +197,22 @@ const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
                   </FormItem>
                 )} />
 
-                {/* 4. NID Number */}
                 <FormField control={form.control} name="nid" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] text-gray-400">NID NUMBER</FormLabel>
+                    <FormLabel className="text-[10px] text-gray-400 uppercase">NID Number</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl" placeholder="199XXXXXXXXXXXX" />
                         <FileText className="absolute left-3 top-3 text-gray-500" size={16} />
                       </div>
                     </FormControl>
-                    <FormMessage className="text-[10px]" />
+                    <FormMessage />
                   </FormItem>
                 )} />
 
-                {/* 5. Date of Birth */}
                 <FormField control={form.control} name="dob" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] text-gray-400">DATE OF BIRTH</FormLabel>
+                    <FormLabel className="text-[10px] text-gray-400 uppercase">Date of Birth</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input type="date" {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl text-gray-400" />
@@ -167,10 +222,9 @@ const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
                   </FormItem>
                 )} />
 
-                {/* 6. Home Town */}
                 <FormField control={form.control} name="homeTown" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] text-gray-400">HOME TOWN</FormLabel>
+                    <FormLabel className="text-[10px] text-gray-400 uppercase">Home Town</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl" placeholder="Ex: Comilla" />
@@ -181,10 +235,9 @@ const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
                 )} />
               </div>
 
-              {/* 7. Reference */}
               <FormField control={form.control} name="reference" render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-[10px] text-gray-400">REFERENCE</FormLabel>
+                  <FormLabel className="text-[10px] text-gray-400 uppercase">Reference</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input {...field} className="bg-[#0f111a] border-gray-800 text-xs h-10 pl-9 rounded-xl" placeholder="Reference Person Name" />
@@ -194,34 +247,49 @@ const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
                 </FormItem>
               )} />
 
-              {/* Upload Features */}
               <div className="space-y-2">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Upload Features (Optional)</p>
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Uploads</p>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  {[{ id: "image", label: "Image" }, { id: "passport", label: "Passport" }, { id: "nid", label: "NID" }, { id: "others", label: "Others" }].map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => (fileInputRefs as any)[item.id].current?.click()}
-                      className="group flex flex-col items-center justify-center h-20 border-2 border-dashed border-gray-800 rounded-2xl bg-[#0f111a] hover:border-purple-600 hover:bg-purple-600/5 transition-all cursor-pointer"
-                    >
-                      <Upload size={16} className="text-gray-600 group-hover:text-purple-500 mb-1" />
-                      <span className="text-[10px] text-gray-500 group-hover:text-white font-medium">{item.label}</span>
-                      <input type="file" className="hidden" ref={(fileInputRefs as any)[item.id]} />
-                    </div>
+                  {["image", "passport", "nid", "others"].map((type) => (
+                    <label key={type} className={`group flex flex-col items-center justify-center h-20 border-2 border-dashed rounded-2xl cursor-pointer transition-all ${selectedFiles[type] || (editData && editData[`${type}_url`]) ? "border-green-500 bg-green-500/5" : "border-gray-800 bg-[#0f111a] hover:border-purple-600"}`}>
+                      <input type="file" className="hidden" onChange={(e) => handleFileChange(e, type)} accept={type === 'image' ? "image/*" : "*/*"} />
+                      {selectedFiles[type] || (editData && editData[`${type}_url`]) ? <CheckCircle2 size={16} className="text-green-500" /> : <Upload size={16} className="text-gray-600 group-hover:text-purple-500 mb-1" />}
+                      <span className="text-[10px] font-medium uppercase text-gray-500">
+                        {selectedFiles[type] ? "Selected" : (editData?.[`${type}_url`] ? "File Exist" : type)}
+                      </span>
+                    </label>
                   ))}
                 </div>
               </div>
 
               <DialogFooter className="gap-3 pt-2">
-                <Button type="button" variant="ghost" onClick={() => setShowCancelAlert(true)} className="rounded-xl h-10 text-xs text-gray-400 hover:bg-red-500/10 hover:text-red-500">Cancel</Button>
-                <Button type="submit" className="bg-purple-600 hover:bg-purple-700 rounded-xl h-10 px-8 text-xs font-bold shadow-lg shadow-purple-900/20 transition-all active:scale-95">Save Candidate Data</Button>
+                <Button type="button" variant="ghost" disabled={isSubmitting} onClick={() => setShowCancelAlert(true)} className="rounded-xl h-10 text-xs text-gray-400">Cancel</Button>
+                <Button type="submit" disabled={isSubmitting} className="bg-purple-600 hover:bg-purple-700 rounded-xl h-10 px-8 text-xs font-bold transition-all active:scale-95">
+                  {isSubmitting ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : (editData ? "Update Data" : "Save Candidate")}
+                </Button>
               </DialogFooter>
             </form>
           </Form>
         </DialogContent>
       </Dialog>
 
-      {/* ⚠️ Cancel Confirmation Alert */}
+      {/* Success Alert */}
+      <AlertDialog open={showSuccessAlert} onOpenChange={setShowSuccessAlert}>
+        <AlertDialogContent className="bg-[#1c202b] border-gray-800 text-white rounded-3xl text-center">
+          <div className="flex flex-col items-center py-4">
+            <CheckCircle2 size={48} className="text-green-500 mb-3" />
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-xl">Successfully {editData ? "Updated" : "Saved"}!</AlertDialogTitle>
+              <AlertDialogDescription className="text-gray-400">Candidate records have been synchronized with the database.</AlertDialogDescription>
+            </AlertDialogHeader>
+          </div>
+          <AlertDialogFooter className="sm:justify-center">
+            <AlertDialogAction onClick={closeEverything} className="bg-purple-600 rounded-xl px-12">Close</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Discard Alert */}
       <AlertDialog open={showCancelAlert} onOpenChange={setShowCancelAlert}>
         <AlertDialogContent className="bg-[#1c202b] border-gray-800 text-white rounded-3xl">
           <AlertDialogHeader>
@@ -229,40 +297,15 @@ const AddJobModal = ({ isOpen, onClose }: ModalProps) => {
               <AlertCircle size={20} />
               <AlertDialogTitle>Discard Changes?</AlertDialogTitle>
             </div>
-            <AlertDialogDescription className="text-gray-400 text-xs">
-              Are you sure? You will lose all the information you have entered.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="bg-gray-800 border-none text-white hover:bg-gray-700 rounded-xl">Continue Editing</AlertDialogCancel>
-            <AlertDialogAction onClick={closeEverything} className="bg-red-600 hover:bg-red-700 rounded-xl text-white border-none">Yes, Discard</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* ✅ Save Success Alert */}
-      <AlertDialog open={showSuccessAlert} onOpenChange={setShowSuccessAlert}>
-        <AlertDialogContent className="bg-[#1c202b] border-gray-800 text-white rounded-3xl text-center">
-          <div className="flex flex-col items-center justify-center py-4">
-            <CheckCircle2 size={48} className="text-green-500 mb-3" />
-            <AlertDialogHeader>
-              <AlertDialogTitle className="text-xl">Saved Successfully!</AlertDialogTitle>
-              <AlertDialogDescription className="text-gray-400">
-                The candidate information has been securely added.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-          </div>
-          <AlertDialogFooter className="sm:justify-center">
-            <AlertDialogAction onClick={closeEverything} className="bg-purple-600 hover:bg-purple-700 rounded-xl px-12">Done</AlertDialogAction>
+            <AlertDialogCancel className="bg-gray-800 border-none text-white rounded-xl">Continue Editing</AlertDialogCancel>
+            <AlertDialogAction onClick={closeEverything} className="bg-red-600 rounded-xl text-white border-none">Yes, Discard</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </>
   );
 };
-
-const PlusCircle = ({ className }: { className?: string }) => (
-  <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
-);
 
 export default AddJobModal;

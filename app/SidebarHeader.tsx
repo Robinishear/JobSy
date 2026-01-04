@@ -133,7 +133,7 @@ const Sidebar = () => {
                         <Label icon={<BadgeDollarSign size={14} />} text="Transactions" />
                         <div className="space-y-1">
                             <NavItem href="/AllWebsites" icon={<Globe size={22} />} label="All Website" active={pathname === "/AllWebsites"} />
-                            <NavItem href="/income" icon={<Files size={22} />} label="Al" active={pathname === "/income"} />
+                            <NavItem href="/ALLTransaction" icon={<Files size={22} />} label="ALLTransaction" active={pathname === "/ALLTransaction"} />
                         </div>
                     </section>
                 </div>

@@ -24,7 +24,7 @@ export default function LoginPage() {
     const adminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
     const adminPass = process.env.NEXT_PUBLIC_ADMIN_PASSWORD;
 
-    // ১ সেকেন্ড দেরি করানো (Better UX এর জন্য)
+    // ১ সেকেন্ড দেরি করানো (Better UX এর জন্য) 
     setTimeout(() => {
       if (email === adminEmail && password === adminPass) {
 
