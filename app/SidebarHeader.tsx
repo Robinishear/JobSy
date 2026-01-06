@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -65,93 +66,130 @@ const Sidebar = () => {
     };
 
     return (
-        <>
-            {/* Mobile Menu Toggle Button */}
-            <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="lg:hidden fixed top-4 left-4 z-[100] p-4 bg-purple-600 text-white rounded-md shadow-lg"
-            >
-                {isOpen ? <X size={24} /> : <Menu size={24} />}
-            </button>
+      <>
+        {/* Mobile Menu Toggle Button */}
+        <button
+          onClick={() => setIsOpen(!isOpen)}
+          className="lg:hidden fixed top-4 left-4 z-[100] p-4 bg-purple-600 text-white rounded-md shadow-lg"
+        >
+          {isOpen ? <X size={24} /> : <Menu size={24} />}
+        </button>
 
-            {/* Mobile Overlay Backdrop */}
-            {isOpen && (
-                <div
-                    className="fixed inset-0 bg-black/60 z-[80] lg:hidden backdrop-blur-sm"
-                    onClick={() => setIsOpen(false)}
-                />
+        {/* Mobile Overlay Backdrop */}
+        {isOpen && (
+          <div
+            className="fixed inset-0 bg-black/60 z-[80] lg:hidden backdrop-blur-sm"
+            onClick={() => setIsOpen(false)}
+          />
+        )}
+
+        <aside
+          className={cn(
+            "fixed lg:static inset-y-0 left-0 z-[90] w-72 h-screen bg-[#0f111a] border-r border-gray-800 p-4 flex flex-col transition-transform duration-300",
+            isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          )}
+        >
+          {/* Sidebar Header & Digital Clock */}
+          <div className="flex flex-col items-center gap-1 my-4">
+            <div className="w-full px-4 py-3 border-2 border-purple-600 rounded-xl text-center bg-[#161922] mb-4 shadow-[0_0_15px_rgba(147,51,234,0.1)]">
+              <Link href="/">
+                <h1 className="text-3xl font-black tracking-tighter">
+                  <span className="text-purple-500">AJM Overseas</span>
+                </h1>
+              </Link>
+            </div>
+
+            {/* Render Time/Date only after mounting to avoid hydration mismatch error */}
+            {isMounted ? (
+              <>
+                <p className="text-gray-300 font-medium text-sm">
+                  {formatDate(currentTime)}
+                </p>
+                <p className="text-[#e91e63] text-xl font-bold tracking-widest mt-1 uppercase">
+                  {formatTime(currentTime)}
+                </p>
+              </>
+            ) : (
+              <div className="h-[60px]" /> // Placeholder to prevent layout shift
             )}
+          </div>
 
-            <aside className={cn(
-                "fixed lg:static inset-y-0 left-0 z-[90] w-72 h-screen bg-[#0f111a] border-r border-gray-800 p-4 flex flex-col transition-transform duration-300",
-                isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-            )}>
+          <hr className="border-gray-800 my-2" />
 
-                {/* Sidebar Header & Digital Clock */}
-                <div className="flex flex-col items-center gap-1 my-4">
-                    <div className="w-full px-4 py-3 border-2 border-purple-600 rounded-xl text-center bg-[#161922] mb-4 shadow-[0_0_15px_rgba(147,51,234,0.1)]">
-                        <h1 className="text-3xl font-black tracking-tighter">
-                            <span className="text-purple-500 italic">AJM-</span>
-                            <span className="text-pink-500">Overseas</span>
-                        </h1>
-                    </div>
-                    
-                    {/* Render Time/Date only after mounting to avoid hydration mismatch error */}
-                    {isMounted ? (
-                        <>
-                            <p className="text-gray-300 font-medium text-sm">{formatDate(currentTime)}</p>
-                            <p className="text-[#e91e63] text-xl font-bold tracking-widest mt-1 uppercase">{formatTime(currentTime)}</p>
-                        </>
-                    ) : (
-                        <div className="h-[60px]" /> // Placeholder to prevent layout shift
-                    )}
-                </div>
+          {/* Main Navigation Area */}
+          <div className="flex flex-col gap-6 mt-2 overflow-y-auto flex-1 pr-1 custom-scrollbar">
+            {/* SYSTEM Section */}
+            {/* <section>
+              <Label icon={<Settings2 size={14} />} text="System" />
+              <NavItem
+                href="/"
+                icon={<LayoutDashboard size={22} />}
+                label="Overview"
+                active={pathname === "/"}
+              />
+            </section> */}
 
-                <hr className="border-gray-800 my-2" />
+            {/* MANAGE Section */}
+            <section>
+              <Label icon={<Hammer size={14} />} text="Manage" />
+              <div className="space-y-1">
+                <NavItem
+                  href="/addPassenger"
+                  icon={<UserCircle size={22} />}
+                  label="Add Passenger"
+                  active={pathname === "/addPassenger"}
+                />
+                <NavItem
+                  href="/PassengersDetails"
+                  icon={<Users size={22} />}
+                  label="PassengersDetails"
+                  active={pathname === "/PassengersDetails"}
+                />
+                <NavItem
+                  href="/AllDocuments"
+                  icon={<History size={22} />}
+                  label="All Documents"
+                  active={pathname === "/AllDocuments"}
+                />
+              </div>
+            </section>
 
-                {/* Main Navigation Area */}
-                <div className="flex flex-col gap-6 mt-2 overflow-y-auto flex-1 pr-1 custom-scrollbar">
-                    
-                    {/* SYSTEM Section */}
-                    <section>
-                        <Label icon={<Settings2 size={14} />} text="System" />
-                        <NavItem href="/" icon={<LayoutDashboard size={22} />} label="Overview" active={pathname === "/"} />
-                    </section>
+            {/* TRANSACTIONS Section */}
+            <section>
+              <Label icon={<BadgeDollarSign size={14} />} text="Transactions" />
+              <div className="space-y-1">
+                <NavItem
+                  href="/AllWebsites"
+                  icon={<Globe size={22} />}
+                  label="All Website"
+                  active={pathname === "/AllWebsites"}
+                />
+                <NavItem
+                  href="/ALLTransaction"
+                  icon={<Files size={22} />}
+                  label="ALLTransaction"
+                  active={pathname === "/ALLTransaction"}
+                />
+              </div>
+            </section>
+          </div>
 
-                    {/* MANAGE Section */}
-                    <section>
-                        <Label icon={<Hammer size={14} />} text="Manage" />
-                        <div className="space-y-1">
-                            <NavItem href="/PassengerDetails" icon={<UserCircle size={22} />} label="Passenger Details" active={pathname === "/PassengerDetails"} />
-                            <NavItem href="/PassengersDetails" icon={<Users size={22} />} label="PassengersDetails" active={pathname === "/PassengersDetails"} />
-                            <NavItem href="/AllDocuments" icon={<History size={22} />} label="AllDocuments last" active={pathname === "/AllDocuments"} />
-                        </div>
-                    </section>
-
-                    {/* TRANSACTIONS Section */}
-                    <section>
-                        <Label icon={<BadgeDollarSign size={14} />} text="Transactions" />
-                        <div className="space-y-1">
-                            <NavItem href="/AllWebsites" icon={<Globe size={22} />} label="All Website" active={pathname === "/AllWebsites"} />
-                            <NavItem href="/ALLTransaction" icon={<Files size={22} />} label="ALLTransaction" active={pathname === "/ALLTransaction"} />
-                        </div>
-                    </section>
-                </div>
-
-                {/* --- LOGOUT SECTION (Pinned to Bottom) --- */}
-                <div className="pt-4 mt-auto border-t border-gray-800">
-                    <button 
-                        onClick={handleLogout}
-                        className="flex items-center gap-3 p-3 rounded-xl w-full text-red-500 hover:bg-red-500/10 transition-all duration-300 group"
-                    >
-                        <span className="transition-transform group-hover:scale-110">
-                            <LogOut size={22} />
-                        </span>
-                        <span className="text-sm font-bold tracking-wide">Logout Account</span>
-                    </button>
-                </div>
-            </aside>
-        </>
+          {/* --- LOGOUT SECTION (Pinned to Bottom) --- */}
+          <div className="pt-4 mt-auto border-t border-gray-800">
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-3 p-3 rounded-xl w-full text-red-500 hover:bg-red-500/10 transition-all duration-300 group"
+            >
+              <span className="transition-transform group-hover:scale-110">
+                <LogOut size={22} />
+              </span>
+              <span className="text-sm font-bold tracking-wide">
+                Logout Account
+              </span>
+            </button>
+          </div>
+        </aside>
+      </>
     );
 };
 

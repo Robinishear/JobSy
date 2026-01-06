@@ -1,53 +1,66 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { 
-  Plus, RotateCcw, Search, MoreVertical, 
-  FileText, User, Globe, Loader2, Trash2, Edit3,
-  ChevronLeft, ChevronRight 
-} from 'lucide-react';
+import React, { useEffect, useState } from "react";
+import {
+  RotateCcw,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  FileText,
+  IdCard,
+  Trash2,
+  Edit3,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-// shadcn UI Components
+// shadcn
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Table, TableBody, TableCell, TableHead,
-  TableHeader, TableRow,
-} from "@/components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import PassengersModel from './PassengersModel';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
+import PassengersModel from "./PassengersModel";
 
-const PassengersDetails = () => {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+const PassengerDetails = () => {
   const [passengers, setPassengers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editingPassengers, setEditingPassengers] = useState<any>(null);
 
-  // সার্চ স্টেট
+  // modal states
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingPassenger, setEditingPassenger] = useState<any>(null);
+
+  // delete confirm
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  // search
   const [searchName, setSearchName] = useState("");
   const [searchPassport, setSearchPassport] = useState("");
   const [searchNid, setSearchNid] = useState("");
 
-  // ১. প্যাজিনেশন স্টেট
+  // pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10; // প্রতি পেজে ১০টি করে ডেটা দেখাবে
+  const itemsPerPage = 10;
 
+  // fetch
   const fetchPassengers = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("passengers")
+    const { data } = await supabase
+      .from("passenger")
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (!error) setPassengers(data || []);
+    setPassengers(data || []);
     setLoading(false);
   };
 
@@ -55,193 +68,315 @@ const PassengersDetails = () => {
     fetchPassengers();
   }, []);
 
-  const handleDelete = async (id: string) => {
-    const confirmDelete = window.confirm("Are you sure you want to delete this candidate?");
-    if (!confirmDelete) return;
-
-    const { error } = await supabase.from("passengers").delete().eq("id", id);
-    if (error) alert("Error: " + error.message);
-    else fetchPassengers();
-  };
-
+  // edit
   const handleEdit = (item: any) => {
-    setEditingPassengers(item);
+    setEditingPassenger(item);
     setIsModalOpen(true);
   };
 
-  // ২. ফিল্টার লজিক
-  const filteredPassengers = passengers.filter(p => 
-    p.full_name.toLowerCase().includes(searchName.toLowerCase()) &&
-    (p.passport || "").toLowerCase().includes(searchPassport.toLowerCase()) &&
-    p.nid.includes(searchNid)
+  // delete confirm
+  const confirmDelete = async () => {
+    if (!deleteId) return;
+
+    await supabase.from("passenger").delete().eq("id", deleteId);
+    setDeleteId(null);
+    fetchPassengers();
+  };
+
+  // filter
+  const filteredPassengers = passengers.filter(
+    (p) =>
+      p.full_name?.toLowerCase().includes(searchName.toLowerCase()) &&
+      (p.passport || "").toLowerCase().includes(searchPassport.toLowerCase()) &&
+      (p.nid || "").includes(searchNid)
   );
 
-  // ৩. প্যাজিনেশন ক্যালকুলেশন
+  // pagination calc
   const totalPages = Math.ceil(filteredPassengers.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentData = filteredPassengers.slice(startIndex, startIndex + itemsPerPage);
+  const currentData = filteredPassengers.slice(
+    startIndex,
+    startIndex + itemsPerPage
+  );
 
   const resetFilters = () => {
     setSearchName("");
     setSearchPassport("");
     setSearchNid("");
-    setCurrentPage(1); // সার্চ রিসেট করলে ১ম পেজে ফিরে যাবে
-    fetchPassengers();
+    setCurrentPage(1);
   };
 
   return (
     <div className="p-4 space-y-4 min-h-screen bg-[#0b0e14] text-white">
-      
-      {/* Header */}
-      <div className="flex justify-between items-center gap-4">
-        <h1 className="text-xl font-bold text-purple-400">Passengers ({filteredPassengers.length})</h1>
-        <Button onClick={() => { setEditingPassengers(null); setIsModalOpen(true); }} className="bg-purple-600 hover:bg-purple-700 h-9 font-bold">
-          Add New <Plus size={14} className="ml-2" />
-        </Button>
-      </div>
+      {/* HEADER */}
+      <h1 className="text-3xl font-bold text-gray-200">
+        All Passengers List ({filteredPassengers.length})
+      </h1>
 
-      {/* সার্চ ইনপুট বক্স */}
-      <div className="flex flex-col md:flex-row items-center gap-2 bg-[#11131a] p-3 rounded-xl border border-gray-800/50 shadow-lg">
+      {/* SEARCH */}
+      <div className="flex flex-col md:flex-row items-center gap-2 bg-[#11131a] p-3 rounded-xl border border-gray-800/50">
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={14} />
-          <Input 
-            placeholder="Search Name..." 
-            className="bg-[#1a1d26] border-gray-700 pl-9 text-xs"
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+            size={14}
+          />
+          <Input
+            placeholder="Search Name..."
+            className="bg-[#1a1d26] border-gray-700 pl-9 text-[13px]"
             value={searchName}
-            onChange={(e) => {setSearchName(e.target.value); setCurrentPage(1);}}
+            onChange={(e) => {
+              setSearchName(e.target.value);
+              setCurrentPage(1);
+            }}
           />
         </div>
-        <div className="flex-1 w-full">
-          <Input 
-            placeholder="Search Passport..." 
-            className="bg-[#1a1d26] border-gray-700 text-xs"
-            value={searchPassport}
-            onChange={(e) => {setSearchPassport(e.target.value); setCurrentPage(1);}}
-          />
-        </div>
-        <div className="flex-1 w-full">
-          <Input 
-            placeholder="Search NID..." 
-            className="bg-[#1a1d26] border-gray-700 text-xs"
-            value={searchNid}
-            onChange={(e) => {setSearchNid(e.target.value); setCurrentPage(1);}}
-          />
-        </div>
-        <Button onClick={resetFilters} variant="outline" className="h-9 px-4 bg-gray-950 text-white border-gray-700 hover:bg-red-700 transition-colors">
+
+        <Input
+          placeholder="Search Passport..."
+          className="flex-1 bg-[#1a1d26] border-gray-700 text-[13px]"
+          value={searchPassport}
+          onChange={(e) => {
+            setSearchPassport(e.target.value);
+            setCurrentPage(1);
+          }}
+        />
+
+        <Input
+          placeholder="Search NID..."
+          className="flex-1 bg-[#1a1d26] border-gray-700 text-[13px]"
+          value={searchNid}
+          onChange={(e) => {
+            setSearchNid(e.target.value);
+            setCurrentPage(1);
+          }}
+        />
+
+        <Button
+          onClick={resetFilters}
+          variant="outline"
+          className="h-9 px-4 bg-red-700 hover:bg-red-800 text-white"
+        >
           <RotateCcw size={12} className="mr-2" /> Reset
         </Button>
       </div>
 
-      {/* টেবিল সেকশন */}
-      <div className="bg-[#11131a] border border-gray-800/50 rounded-2xl overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto max-h-[70vh] custom-scrollbar">
-          {loading ? (
-            <div className="py-20 text-center"><Loader2 className="animate-spin mx-auto text-purple-500" /></div>
-          ) : (
-            <>
-              <Table>
-                <TableHeader className="bg-[#1a1d26]">
-                  <TableRow className="border-b border-gray-800 hover:bg-transparent">
-                    <TableHead className="p-4 text-[10px] font-bold uppercase text-gray-500">Profile</TableHead>
-                    <TableHead className="p-4 text-[10px] font-bold uppercase text-gray-500">Candidate Info</TableHead>
-                    <TableHead className="p-4 text-[10px] font-bold uppercase text-gray-500">Passport & NID</TableHead>
-                    <TableHead className="p-4 text-[10px] font-bold uppercase text-gray-500">Location & DOB</TableHead>
-                    <TableHead className="p-4 text-[10px] font-bold uppercase text-gray-500">Docs</TableHead>
-                    <TableHead className="p-4 text-right text-[10px] font-bold uppercase text-gray-500">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {currentData.map((item) => (
-                    <TableRow key={item.id} className="border-b border-gray-800/50 hover:bg-white/[0.02] whitespace-nowrap">
-                      <TableCell>
-                        <Avatar className="h-9 w-9 border border-gray-800">
-                          <AvatarImage src={item.image_url} />
-                          <AvatarFallback className="bg-gray-800 text-[10px]">{item.full_name[0]}</AvatarFallback>
-                        </Avatar>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-[13px] font-semibold text-blue-500">{item.full_name}</div>
-                        <div className="text-[13px] text-amber-300">{item.phone}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-[13px] font-semibold text-blue-500">P: {item.passport || "N/A"}</div>
-                        <div className="text-[13px] text-amber-300">N: {item.nid}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-[13px] font-semibold text-blue-500">{item.home_town}</div>
-                        <div className="text-[13px] text-amber-300">{item.dob}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          {item.passport_url && <a href={item.passport_url} target="_blank" rel="noreferrer"><FileText size={16} className="text-blue-500" /></a>}
-                          {item.nid_url && <a href={item.nid_url} target="_blank" rel="noreferrer"><User size={16} className="text-green-500" /></a>}
-                          {item.others_url && <a href={item.others_url} target="_blank" rel="noreferrer"><Globe size={16} className="text-orange-500" /></a>}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-500 hover:text-white"><MoreVertical size={16} /></Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="bg-[#1a1d26] border-gray-800 text-white">
-                            <DropdownMenuItem onClick={() => handleEdit(item)} className="text-xs cursor-pointer gap-2 hover:bg-gray-800">
-                              <Edit3 size={14} className="text-blue-400" /> Edit Details
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDelete(item.id)} className="text-xs cursor-pointer gap-2 text-red-500 focus:text-red-500 hover:bg-red-500/10">
-                              <Trash2 size={14} /> Delete Record
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+      {/* TABLE */}
+      <div className="rounded-2xl overflow-hidden border border-white/10 bg-gradient-to-br from-[#0f1220] to-[#0b0e14] shadow-2xl">
+        <div className="overflow-x-auto">
+          <table className="w-full table-fixed text-sm">
+            <thead className="bg-[#11131a] uppercase text-[12.5px] text-gray-400 font-bold">
+              <tr>
+                {[
+                  "SL",
+                  "Full Name",
+                  "Phone",
+                  "Passport",
+                  "NID",
+                  "Ref",
+                  "Image",
+                  "Pass File",
+                  "NID File",
+                  "Update",
+                  "Delete",
+                ].map((h) => (
+                  <th key={h} className="px-4 py-4 text-center">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
 
-              {/* ৪. প্যাজিনেশন নেভিগেশন কন্ট্রোল */}
-              {filteredPassengers.length > itemsPerPage && (
-                <div className="flex items-center justify-between p-4 bg-[#1a1d26] border-t border-gray-800">
-                  <p className="text-[11px] text-gray-500">
-                    Showing <span className="text-white font-bold">{startIndex + 1}</span>-
-                    <span className="text-white font-bold">{Math.min(startIndex + itemsPerPage, filteredPassengers.length)}</span> of 
-                    <span className="text-white font-bold"> {filteredPassengers.length}</span>
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <Button 
-                      disabled={currentPage === 1}
-                      onClick={() => setCurrentPage(prev => prev - 1)}
-                      variant="outline" 
-                      className="h-8 w-8 p-0 bg-transparent border-gray-700 disabled:opacity-20 hover:bg-gray-800"
-                    >
-                      <ChevronLeft size={16} />
-                    </Button>
-                    <span className="text-[11px] font-bold text-purple-400">
-                      Page {currentPage} of {totalPages}
-                    </span>
-                    <Button 
-                      disabled={currentPage === totalPages}
-                      onClick={() => setCurrentPage(prev => prev + 1)}
-                      variant="outline" 
-                      className="h-8 w-8 p-0 bg-transparent border-gray-700 disabled:opacity-20 hover:bg-gray-800"
-                    >
-                      <ChevronRight size={16} />
-                    </Button>
-                  </div>
-                </div>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td
+                    colSpan={11}
+                    className="py-20 text-center text-purple-400"
+                  >
+                    Loading...
+                  </td>
+                </tr>
+              ) : currentData.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="py-20 text-center text-gray-500">
+                    No records found
+                  </td>
+                </tr>
+              ) : (
+                currentData.map((p, i) => (
+                  <tr
+                    key={p.id}
+                    className="border-b border-white/5 hover:bg-white/[0.03] font-bold"
+                  >
+                    <td className="px-4 py-4 text-center text-gray-400">
+                      {startIndex + i + 1}
+                    </td>
+                    <td className="px-4 py-4 text-center text-white">
+                      {p.full_name}
+                    </td>
+                    <td className="px-4 py-4 text-center text-gray-300">
+                      {p.phone}
+                    </td>
+                    <td className="px-4 py-4 text-center text-gray-300">
+                      {p.passport || "—"}
+                    </td>
+                    <td className="px-4 py-4 text-center text-gray-300">
+                      {p.nid}
+                    </td>
+                    <td className="px-4 py-4 text-center text-green-500">
+                      {p.reference || "—"}
+                    </td>
+
+                    <td className="px-4 py-4 text-center">
+                      {p.image_url ? (
+                        <a href={p.image_url} target="_blank">
+                          <ImageIcon
+                            size={16}
+                            className="inline text-blue-400"
+                          />
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+
+                    <td className="px-4 py-4 text-center">
+                      {p.passport_url ? (
+                        <a href={p.passport_url} target="_blank">
+                          <FileText
+                            size={16}
+                            className="inline text-green-400"
+                          />
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+
+                    <td className="px-4 py-4 text-center">
+                      {p.nid_url ? (
+                        <a href={p.nid_url} target="_blank">
+                          <IdCard
+                            size={16}
+                            className="inline text-orange-400"
+                          />
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+
+                    <td className="px-4 py-4 text-center">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => handleEdit(p)}
+                      >
+                        <Edit3 size={16} className="text-purple-400" />
+                      </Button>
+                    </td>
+
+                    <td className="px-4 py-4 text-center">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => setDeleteId(p.id)}
+                      >
+                        <Trash2 size={16} className="text-red-500" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))
               )}
-            </>
-          )}
+            </tbody>
+          </table>
         </div>
+
+        {/* PAGINATION */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-6 py-4 bg-[#11131a] border-t border-gray-800">
+            <p className="text-xs text-gray-500">
+              Showing{" "}
+              <span className="text-white font-semibold">{startIndex + 1}</span>{" "}
+              –{" "}
+              <span className="text-white font-semibold">
+                {Math.min(startIndex + itemsPerPage, filteredPassengers.length)}
+              </span>{" "}
+              of{" "}
+              <span className="text-white font-semibold">
+                {filteredPassengers.length}
+              </span>
+            </p>
+
+            <div className="flex items-center gap-2">
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => p - 1)}
+              >
+                <ChevronLeft size={16} />
+              </Button>
+
+              {Array.from({ length: totalPages }).map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setCurrentPage(i + 1)}
+                  className={`h-8 w-8 rounded-md text-xs font-bold ${
+                    currentPage === i + 1
+                      ? "bg-purple-600 text-white"
+                      : "text-gray-400 hover:bg-white/10"
+                  }`}
+                >
+                  {i + 1}
+                </button>
+              ))}
+
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((p) => p + 1)}
+              >
+                <ChevronRight size={16} />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
+      {/* UPDATE MODAL */}
       <PassengersModel
-        isOpen={isModalOpen} 
-        onClose={() => { setIsModalOpen(false); setEditingPassengers(null); }} 
-        onSuccess={fetchPassengers} 
-        editData={editingPassengers}
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingPassenger(null);
+        }}
+        onSuccess={fetchPassengers}
+        editData={editingPassenger}
       />
+
+      {/* DELETE CONFIRM MODAL */}
+      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+        <AlertDialogContent className="bg-[#1c202b] border-gray-800 text-white rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Passenger?</AlertDialogTitle>
+            <AlertDialogDescription className="text-gray-400">
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="bg-gray-800">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-red-600">
+              Yes, Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
 
-export default PassengersDetails;
+export default PassengerDetails;

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -116,14 +117,14 @@ const PassengersModel = ({ isOpen, onClose, onSuccess, editData }: ModalProps) =
       if (editData?.id) {
         // আপডেট (UPDATE)
         const { error } = await supabase
-          .from('passengers')
+          .from('passenger')
           .update(payload)
           .eq('id', editData.id);
         if (error) throw error;
       } else {
         // নতুন যোগ (INSERT)
         const { error } = await supabase
-          .from('passengers')
+          .from('passenger')
           .insert([payload]);
         if (error) throw error;
       }

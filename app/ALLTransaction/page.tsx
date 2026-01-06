@@ -1,294 +1,498 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import {
-    Search, Plus, Download, FileText, Loader2, X,
-    ArrowUpCircle, ArrowDownCircle, CreditCard, Trash2, Wallet
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from "react";
+import { Wallet, Trash2, Edit3, Download, Search, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
 } from "@/components/ui/select";
+// import { useToast } from "@/components/ui/use-toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
+/* ---------------- TYPES ---------------- */
+
+type TrxType = "CASH_IN" | "CASH_OUT";
+
+type Transaction = {
+  id: string;
+  full_name: string;
+  passport: string;
+  amount: number;
+  via: string;
+  source: string;
+  date: string;
+  type: TrxType;
+};
+
+/* ---------------- MONTHS ---------------- */
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/* ---------------- COMPONENT ---------------- */
+
 const AllTransaction = () => {
-    const [transactions, setTransactions] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [isFormOpen, setIsFormOpen] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
+//   const { toast } = useToast();
 
-    // ১. ফর্ম স্টেট (Type এবং Via এর ডিফল্ট ভ্যালু সহ)
-    const [formData, setFormData] = useState({
-        full_name: "", 
-        passport: "", 
-        type: "Cashin",
-        amount: "", 
-        via: "Hand cash", 
+  const [loading, setLoading] = useState(true);
+  const [initialBalance, setInitialBalance] = useState(0);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  /* filters */
+  const [searchName, setSearchName] = useState("");
+  const [filterMonth, setFilterMonth] = useState<"all" | string>("all");
+
+  /* modals */
+  const [modalType, setModalType] = useState<
+    null | "INITIAL" | "CASHIN" | "CASHOUT" | "EDIT"
+  >(null);
+
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  /* form */
+  const [form, setForm] = useState<any>({
+    full_name: "",
+    passport: "",
+    amount: "",
+    via: "Hand Cash",
+    source: "",
+    date: new Date().toISOString().split("T")[0],
+  });
+
+  /* ---------------- FETCH ---------------- */
+
+  const fetchAll = async () => {
+    setLoading(true);
+
+    const { data: init } = await supabase
+      .from("initial_balance")
+      .select("amount");
+
+    const initTotal = init?.reduce((s, r) => s + Number(r.amount), 0) || 0;
+
+    const { data: cin } = await supabase.from("cash_in").select("*");
+    const { data: cout } = await supabase.from("cash_out").select("*");
+
+    const merged: Transaction[] = [
+      ...(cin || []).map((r) => ({ ...r, type: "CASH_IN" })),
+      ...(cout || []).map((r) => ({ ...r, type: "CASH_OUT" })),
+    ].sort((a, b) => +new Date(b.date) - +new Date(a.date));
+
+    setInitialBalance(initTotal);
+    setTransactions(merged);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchAll();
+  }, []);
+
+  /* ---------------- CALC ---------------- */
+
+  const totalIn = transactions
+    .filter((t) => t.type === "CASH_IN")
+    .reduce((s, t) => s + Number(t.amount), 0);
+
+  const totalOut = transactions
+    .filter((t) => t.type === "CASH_OUT")
+    .reduce((s, t) => s + Number(t.amount), 0);
+
+  const balance = initialBalance + totalIn - totalOut;
+
+  /* ---------------- FILTER ---------------- */
+
+  const filtered = useMemo(() => {
+    return transactions.filter((t) => {
+      const matchName = t.full_name
+        .toLowerCase()
+        .includes(searchName.toLowerCase());
+
+      const matchMonth =
+        filterMonth === "all" ||
+        new Date(t.date).getMonth() === Number(filterMonth);
+
+      return matchName && matchMonth;
+    });
+  }, [transactions, searchName, filterMonth]);
+
+  const resetFilters = () => {
+    setSearchName("");
+    setFilterMonth("all");
+  };
+
+  /* ---------------- PDF ---------------- */
+
+  const downloadPDF = () => {
+    const data = filtered.length ? filtered : transactions;
+
+    const doc = new jsPDF();
+    doc.text("Transaction History", 14, 15);
+
+    autoTable(doc, {
+      startY: 25,
+      head: [
+        ["SL", "Name", "Passport", "Type", "Amount", "Via", "Source", "Date"],
+      ],
+      body: data.map((t, i) => [
+        i + 1,
+        t.full_name,
+        t.passport,
+        t.type,
+        `৳ ${t.amount}`,
+        t.via,
+        t.source || "-",
+        t.date,
+      ]),
+    });
+
+    doc.save("transactions.pdf");
+  };
+
+  /* ---------------- SUBMIT ---------------- */
+
+  const submitForm = async () => {
+    if (modalType === "INITIAL") {
+      await supabase
+        .from("initial_balance")
+        .insert([{ amount: Number(form.amount) }]);
+    }
+
+    if (modalType === "CASHIN") {
+      await supabase.from("cash_in").insert([form]);
+      
+    }
+
+    if (modalType === "CASHOUT") {
+      await supabase.from("cash_out").insert([form]);
+      
+    }
+
+    if (modalType === "EDIT" && editing) {
+      const table = editing.type === "CASH_IN" ? "cash_in" : "cash_out";
+      await supabase.from(table).update(form).eq("id", editing.id);
+    }
+
+    closeModal();
+    fetchAll();
+  };
+
+  /* ---------------- DELETE ---------------- */
+
+  const confirmDelete = async () => {
+    const row = transactions.find((t) => t.id === deleteId);
+    if (!row) return;
+
+    const table = row.type === "CASH_IN" ? "cash_in" : "cash_out";
+    await supabase.from(table).delete().eq("id", row.id);
+    setDeleteId(null);
+    fetchAll();
+  };
+
+  /* ---------------- HELPERS ---------------- */
+
+  const openModal = (type: any, data?: Transaction) => {
+    setModalType(type);
+    setEditing(data || null);
+    setForm(
+      data || {
+        full_name: "",
+        passport: "",
+        amount: "",
+        via: "Hand Cash",
         source: "",
-        date: new Date().toISOString().split('T')[0]
-    });
-
-    const [filterPassport, setFilterPassport] = useState("");
-    const [filterType, setFilterType] = useState("all");
-    const [filterMonth, setFilterMonth] = useState("all");
-
-    useEffect(() => { fetchTransactions(); }, []);
-
-    const fetchTransactions = async () => {
-        setLoading(true);
-        const { data, error } = await supabase
-            .from("transactions")
-            .select("*")
-            .order("date", { ascending: false });
-        if (!error) setTransactions(data || []);
-        setLoading(false);
-    };
-
-    const handleAddTransaction = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSaving(true);
-        const { error } = await supabase.from("transactions").insert([formData]);
-        if (!error) {
-            setIsFormOpen(false);
-            fetchTransactions();
-            setFormData({
-                full_name: "", passport: "", type: "Cashin",
-                amount: "", via: "Hand cash", source: "",
-                date: new Date().toISOString().split('T')[0]
-            });
-        } else {
-            alert("Error: " + error.message);
-        }
-        setIsSaving(false);
-    };
-
-    const handleDelete = async (id: string) => {
-        if (confirm("আপনি কি নিশ্চিত যে এই ট্রানজ্যাকশনটি ডিলিট করতে চান?")) {
-            const { error } = await supabase.from("transactions").delete().eq('id', id);
-            if (!error) fetchTransactions();
-        }
-    };
-
-    const filteredData = transactions.filter(t => {
-        const matchesPassport = (t.passport || "").toLowerCase().includes(filterPassport.toLowerCase());
-        const matchesType = filterType === "all" || t.type === filterType;
-        const matchesMonth = filterMonth === "all" || new Date(t.date).getMonth() === parseInt(filterMonth);
-        return matchesPassport && matchesType && matchesMonth;
-    });
-
-    const totalIn = filteredData.filter(t => t.type === 'Cashin').reduce((sum, t) => sum + Number(t.amount), 0);
-    const totalOut = filteredData.filter(t => t.type === 'Cashout').reduce((sum, t) => sum + Number(t.amount), 0);
-    const balance = totalIn - totalOut;
-
-    const downloadPDF = (dataToExport: any[], title: string) => {
-        const doc = new jsPDF();
-        doc.text("AJM OVERSEAS - TRANSACTION REPORT", 14, 15);
-        const tableColumn = ["Date", "Name", "Passport", "Type", "Amount", "Via", "Source"];
-        const tableRows = dataToExport.map(t => [t.date, t.full_name, t.passport, t.type, `BDT ${t.amount}`, t.via, t.source || "N/A"]);
-        autoTable(doc, {
-            head: [tableColumn],
-            body: tableRows,
-            startY: 25,
-            theme: 'grid',
-            headStyles: { fillColor: [147, 51, 234] },
-            styles: { fontSize: 9 }
-        });
-        doc.save(`${title}.pdf`);
-    };
-
-    const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-    return (
-        <div className="p-6 bg-[#0b0e14] min-h-screen text-white space-y-6">
-
-            {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4 border-b border-gray-800 pb-6">
-                <h2 className="text-3xl font-black flex items-center gap-3 italic">
-                    <CreditCard className="text-purple-500" size={32} />
-                    TRANSACTIONS
-                </h2>
-                <div className="flex gap-3">
-                    <Button onClick={() => downloadPDF(transactions, "All_Transactions")} className="bg-zinc-800 hover:bg-zinc-700 rounded-xl h-12 px-6">
-                        <Download size={18} className="mr-2" /> Download All
-                    </Button>
-                    <Button onClick={() => setIsFormOpen(true)} className="bg-purple-600 hover:bg-purple-700 rounded-xl h-12 px-6 shadow-lg shadow-purple-900/40 font-bold">
-                        <Plus size={18} className="mr-2" /> Add Money
-                    </Button>
-                </div>
-            </div>
-
-            {/* Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="bg-[#11131a] p-6 rounded-[2rem] border border-green-500/20 flex items-center gap-5">
-                    <div className="p-4 bg-green-500/10 rounded-2xl text-green-500"><ArrowDownCircle size={30} /></div>
-                    <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Total Cash In</p>
-                        <h4 className="text-2xl font-black text-green-500">৳ {totalIn.toLocaleString()}</h4>
-                    </div>
-                </div>
-                <div className="bg-[#11131a] p-6 rounded-[2rem] border border-red-500/20 flex items-center gap-5">
-                    <div className="p-4 bg-red-500/10 rounded-2xl text-red-500"><ArrowUpCircle size={30} /></div>
-                    <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Total Cash Out</p>
-                        <h4 className="text-2xl font-black text-red-500">৳ {totalOut.toLocaleString()}</h4>
-                    </div>
-                </div>
-                <div className="bg-[#11131a] p-6 rounded-[2rem] border border-purple-500/20 flex items-center gap-5 ring-2 ring-purple-500/10">
-                    <div className="p-4 bg-purple-500/10 rounded-2xl text-purple-500"><Wallet size={30} /></div>
-                    <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Net Balance</p>
-                        <h4 className="text-2xl font-black text-purple-400">৳ {balance.toLocaleString()}</h4>
-                    </div>
-                </div>
-            </div>
-
-            {/* Filters */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-[#11131a] p-6 rounded-[2.5rem] border border-gray-800">
-                <Input placeholder="Search Passport..." value={filterPassport} onChange={(e) => setFilterPassport(e.target.value)} className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]" />
-                <Select onValueChange={setFilterType} defaultValue="all">
-                    <SelectTrigger className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]"><SelectValue placeholder="Type" /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">All Types</SelectItem>
-                        <SelectItem value="Cashin">Cash In (+)</SelectItem>
-                        <SelectItem value="Cashout">Cash Out (-)</SelectItem>
-                    </SelectContent>
-                </Select>
-                <Select onValueChange={setFilterMonth} defaultValue="all">
-                    <SelectTrigger className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]"><SelectValue placeholder="Month" /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">Full Year</SelectItem>
-                        {months.map((m, i) => <SelectItem key={m} value={i.toString()}>{m}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <Button variant="outline" onClick={() => downloadPDF(filteredData, "Filtered_Report")} className="border-gray-700 h-12 rounded-xl hover:bg-gray-800 text-[13px]">
-                    <FileText size={18} className="mr-2 text-blue-500" /> Export Filtered
-                </Button>
-            </div>
-
-            {/* Table */}
-            <div className="bg-[#11131a] rounded-[2.5rem] border border-gray-800 overflow-hidden">
-                <table className="w-full text-left">
-                    <thead className="bg-[#1a1d26] text-gray-400 text-[11px] uppercase tracking-widest">
-                        <tr>
-                            <th className="p-6">Date</th>
-                            <th className="p-6">Details</th>
-                            <th className="p-6">Trx</th>
-                            <th className="p-6">Amount</th>
-                            <th className="p-6">Method</th>
-                            <th className="p-6 text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-800/50">
-                        {loading ? (
-                            <tr><td colSpan={6} className="p-20 text-center"><Loader2 className="animate-spin mx-auto text-purple-500" size={40} /></td></tr>
-                        ) : filteredData.map((t) => (
-                            <tr key={t.id} className="hover:bg-purple-500/[0.02] transition-colors group text-[13px]">
-                                <td className="p-6 font-mono text-gray-500">{t.date}</td>
-                                <td className="p-6">
-                                    <p className="font-bold text-[15px] text-gray-100">{t.full_name}</p>
-                                    <p className="text-[12px] text-purple-400">Passport: {t.passport}</p>
-                                </td>
-                                <td className="p-6">
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${t.type === 'Cashin' ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}>
-                                        {t.type}
-                                    </span>
-                                </td>
-                                <td className="p-6 font-black text-[17px] text-amber-500">৳ {Number(t.amount).toLocaleString()}</td>
-                                <td className="p-6">
-                                    <p className="font-semibold text-gray-200">{t.via}</p>
-                                    <p className="text-[11px] text-gray-600">{t.source || "No Ref"}</p>
-                                </td>
-                                <td className="p-6 text-center">
-                                    <button onClick={() => handleDelete(t.id)} className="p-2 text-red-500/30 hover:text-red-500 transition-all"><Trash2 size={18} /></button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-
-            {/* --- Modal Form --- */}
-            {isFormOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={() => setIsFormOpen(false)} />
-
-                    <form onSubmit={handleAddTransaction} className="relative bg-[#0f1117] border border-gray-800 w-full max-w-xl rounded-[3rem] p-10 space-y-6 shadow-2xl">
-                        <div className="flex justify-between items-center border-b border-gray-800 pb-6">
-                            <h3 className="text-2xl font-black text-purple-500 tracking-tighter italic">ADD NEW ENTRY</h3>
-                            <button type="button" onClick={() => setIsFormOpen(false)} className="text-gray-500 hover:text-white"><X size={28} /></button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-2">
-                                <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Candidate Name</label>
-                                <Input required value={formData.full_name} onChange={(e) => setFormData({ ...formData, full_name: e.target.value })} className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]" />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Passport No</label>
-                                <Input required value={formData.passport} onChange={(e) => setFormData({ ...formData, passport: e.target.value })} className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]" />
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-2">
-                                <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Type</label>
-                                {/* Fix: Added value and onValueChange properly */}
-                                <Select 
-                                    value={formData.type} 
-                                    onValueChange={(v) => setFormData({ ...formData, type: v })}
-                                >
-                                    <SelectTrigger className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="Cashin">Cash In (+)</SelectItem>
-                                        <SelectItem value="Cashout">Cash Out (-)</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Amount (BDT)</label>
-                                <Input required type="number" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-amber-500 font-bold text-lg" />
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-2">
-                                <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Via</label>
-                                {/* Fix: Added value and onValueChange properly */}
-                                <Select 
-                                    value={formData.via} 
-                                    onValueChange={(v) => setFormData({ ...formData, via: v })}
-                                >
-                                    <SelectTrigger className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="Hand cash">Hand Cash</SelectItem>
-                                        <SelectItem value="Bkash">Bkash</SelectItem>
-                                        <SelectItem value="Nagad">Nagad</SelectItem>
-                                        <SelectItem value="Bank">Bank Transfer</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Source / Ref</label>
-                                <Input placeholder="Account or TRX ID" value={formData.source} onChange={(e) => setFormData({ ...formData, source: e.target.value })} className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl text-[13px]" />
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-[11px] uppercase font-black text-gray-500 ml-1">Date</label>
-                            <Input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="bg-[#1a1d26] border-gray-700 h-12 rounded-xl" />
-                        </div>
-
-                        <Button type="submit" disabled={isSaving} className="w-full bg-purple-600 hover:bg-purple-700 h-14 rounded-2xl font-black text-lg">
-                            {isSaving ? "Saving..." : "CONFIRM TRANSACTION"}
-                        </Button>
-                    </form>
-                </div>
-            )}
-        </div>
+        date: new Date().toISOString().split("T")[0],
+      }
     );
+  };
+
+  const closeModal = () => {
+    setModalType(null);
+    setEditing(null);
+  };
+
+  /* ---------------- UI ---------------- */
+
+  return (
+    <div className="p-6 min-h-screen bg-[#0b0e14] text-white space-y-6">
+      {/* HEADER */}
+      <div className="flex justify-between items-center">
+        <h1 className="text-3xl font-black flex items-center gap-2">
+          <Wallet className="text-purple-500" /> Transactions
+        </h1>
+        <div className="flex gap-2">
+          <Button onClick={() => openModal("INITIAL")}>My Hand</Button>
+          <Button onClick={() => openModal("CASHIN")}>Cash In</Button>
+          <Button onClick={() => openModal("CASHOUT")}>Cash Out</Button>
+          <Button
+            onClick={downloadPDF}
+            className="bg-green-700 hover:bg-green-800 font-bold"
+          >
+            <Download size={16} className="mr-2" /> Download
+          </Button>
+        </div>
+      </div>
+
+      {/* FILTER */}
+      <div className="flex gap-3 bg-[#11131a] p-4 rounded-2xl">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-3 text-gray-500" size={16} />
+          <Input
+            placeholder="Search by name..."
+            className="pl-9"
+            value={searchName}
+            onChange={(e) => setSearchName(e.target.value)}
+          />
+        </div>
+
+        <Select value={filterMonth} onValueChange={setFilterMonth}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="Select Month" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Months</SelectItem>
+            {MONTHS.map((m, i) => (
+              <SelectItem key={m} value={i.toString()}>
+                {m}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Button onClick={resetFilters} className="bg-red-700 hover:bg-red-800">
+          Reset
+        </Button>
+      </div>
+
+      {/* SUMMARY */}
+      <div className="grid grid-cols-3 gap-4">
+        <div className="bg-[#11131a] p-4 rounded-xl">Cash In: ৳ {totalIn}</div>
+        <div className="bg-[#11131a] p-4 rounded-xl">
+          Cash Out: ৳ {totalOut}
+        </div>
+        <div className="bg-[#11131a] p-4 rounded-xl">Balance: ৳ {balance}</div>
+      </div>
+
+      {/* TABLE */}
+      <div className="bg-[#11131a] rounded-2xl overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-[#1a1d26]">
+            <tr>
+              {[
+                "SL",
+                "Name",
+                "Passport",
+                "Trx",
+                "Amount",
+                "Via",
+                "Source",
+                "Date",
+                "Update",
+                "Delete",
+              ].map((h) => (
+                <th key={h} className="p-3 text-center">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={10} className="p-10 text-center">
+                  Loading...
+                </td>
+              </tr>
+            ) : (
+              filtered.map((t, i) => (
+                <tr key={t.id} className="border-t border-white/5">
+                  <td className="p-3 text-center">{i + 1}</td>
+                  <td className="p-3 text-center">{t.full_name}</td>
+                  <td className="p-3 text-center">{t.passport}</td>
+                  <td className="p-3 text-center">{t.type}</td>
+                  <td className="p-3 text-center">৳ {t.amount}</td>
+                  <td className="p-3 text-center">{t.via}</td>
+                  <td className="p-3 text-center">{t.source}</td>
+                  <td className="p-3 text-center">{t.date}</td>
+                  <td className="p-3 text-center">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => openModal("EDIT", t)}
+                    >
+                      <Edit3 size={16} />
+                    </Button>
+                  </td>
+                  <td className="p-3 text-center">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setDeleteId(t.id)}
+                    >
+                      <Trash2 size={16} className="text-red-500" />
+                    </Button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* MODALS */}
+      {(modalType || deleteId) && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
+          <div className="bg-[#161922] rounded-[28px] w-full max-w-xl p-8 relative">
+            <button onClick={closeModal} className="absolute right-6 top-6">
+              <X />
+            </button>
+
+            {deleteId ? (
+              <>
+                <h3 className="text-xl font-bold mb-6">Confirm Delete?</h3>
+                <div className="flex justify-end gap-3">
+                  <Button variant="ghost" onClick={() => setDeleteId(null)}>
+                    Cancel
+                  </Button>
+                  <Button variant="destructive" onClick={confirmDelete}>
+                    Delete
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-xl font-bold mb-6">
+                  {modalType === "INITIAL"
+                    ? "Add Initial Balance"
+                    : modalType === "CASHIN"
+                    ? "Cash In"
+                    : modalType === "CASHOUT"
+                    ? "Cash Out"
+                    : "Update Transaction"}
+                </h3>
+
+                {modalType === "INITIAL" ? (
+                  <>
+                    <label className="text-xs text-gray-400 mb-1 block">
+                      Amount
+                    </label>
+                    <Input
+                      type="number"
+                      value={form.amount}
+                      onChange={(e) =>
+                        setForm({ ...form, amount: e.target.value })
+                      }
+                    />
+                  </>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs text-gray-400">Full Name</label>
+                      <Input
+                        value={form.full_name}
+                        onChange={(e) =>
+                          setForm({ ...form, full_name: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-400">Passport</label>
+                      <Input
+                        value={form.passport}
+                        onChange={(e) =>
+                          setForm({ ...form, passport: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-400">Amount</label>
+                      <Input
+                        type="number"
+                        value={form.amount}
+                        onChange={(e) =>
+                          setForm({ ...form, amount: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-400">Via</label>
+                      <Select
+                        value={form.via}
+                        onValueChange={(v) => setForm({ ...form, via: v })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Bank">Bank</SelectItem>
+                          <SelectItem value="Mobile Bank">
+                            Mobile Bank
+                          </SelectItem>
+                          <SelectItem value="Hand Cash">Hand Cash</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-400">Source</label>
+                      <Input
+                        value={form.source}
+                        onChange={(e) =>
+                          setForm({ ...form, source: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-400">Date</label>
+                      <Input
+                        type="date"
+                        value={form.date}
+                        onChange={(e) =>
+                          setForm({ ...form, date: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3 mt-6">
+                  <Button variant="ghost" onClick={closeModal}>
+                    Cancel
+                  </Button>
+                  <Button
+                    className="bg-purple-600 hover:bg-purple-700"
+                    onClick={submitForm}
+                  >
+                    Save
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default AllTransaction;

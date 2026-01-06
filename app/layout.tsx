@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "JobSy - Dashboard",
+  title: "AJM Overseas",
   description: "Manage your jobs efficiently",
 };
 
